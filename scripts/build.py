@@ -11,7 +11,7 @@ def check(condition, message):
         raise ValueError(message)
 
 
-def pack(spec, out, image=None):
+def page(spec, image=None):
     d = json.loads(spec.read_text(encoding="utf-8-sig"))
     for key in ("width", "height"):
         check(type(d[key]) is int and 0 < d[key] <= 4096, key)
@@ -22,9 +22,12 @@ def pack(spec, out, image=None):
         key = n["id"]
         check(isinstance(key, str) and key and key not in ids, "对象 id 无效或重复")
         ids.add(key)
-        check(n.get("shape", "box") in ("box", "ellipse", "text", "path", "crop"), key)
+        check(n.get("shape", "box") in ("box", "ellipse", "text", "path", "crop", "bitmap"), key)
         check(all(isinstance(n[k], (float, int)) and math.isfinite(n[k]) for k in ("x","y","w","h")), key)
         check(n["w"] > 0 and n["h"] > 0, key)
+        if n.get("asset") or n.get("shape")=="bitmap":
+            check(mode!="code" and str(n.get("asset","")).startswith("data:image/png;base64,"),"分层位图需嵌入 PNG")
+            check(base64.b64decode(n["asset"].split(",",1)[1],validate=True).startswith(b"\x89PNG\r\n\x1a\n"),key)
         if n.get("shape") == "path":
             check(isinstance(n.get("path"), str) and n["path"], key)
         if n.get("shape") == "crop":
@@ -47,7 +50,18 @@ def pack(spec, out, image=None):
             check(0<=ref.get("tolerance",9)<255,key)
     check(ids, "缺少对象")
     for e in d.get("edges", []):
-        check(e["from"] in ids and e["to"] in ids, "连接线指向未知对象")
+        if "points" in e:
+            check(len(e["points"])>=2 and all(len(pt)==2 and all(math.isfinite(v) for v in pt) for pt in e["points"]), "坐标无效")
+            check(all(e.get(k) is None or e[k] in ids for k in ("from","to")),"连接线指向未知对象")
+            e.setdefault("origin",[[next((n[axis] for n in d["nodes"] if n["id"]==e.get(k)),0) for axis in ("x","y")] for k in ("from","to")])
+        else:
+            check(e["from"] in ids and e["to"] in ids, "连接线指向未知对象")
+        if not e.get("id"):
+            key="edge"+str(len(ids))
+            while key in ids:key+="_"
+            e["id"]=key
+        check(e["id"] not in ids,"图层 ID 重复")
+        ids.add(e["id"])
         check(e.get("end", "arrow") in ("arrow", "bar", "none"), "端点样式无效")
     d.pop("source", None)
     if image:
@@ -55,12 +69,19 @@ def pack(spec, out, image=None):
         check(data.startswith(b"\x89PNG\r\n\x1a\n"), "请提供 PNG")
         check([int.from_bytes(data[i:i+4], "big") for i in (16,20)] == [d["width"],d["height"]], "PNG 尺寸与清单不符")
         d["source"] = "data:image/png;base64," + base64.b64encode(data).decode()
-    payload = json.dumps(d, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
+    return d
+
+
+def pack(spec,out,image=None,extra=None):
+    pages=[page(spec,image)]
+    for path,img in extra or []:
+        pages.append(page(Path(path),None if img=="-" else Path(img)))
+    payload = json.dumps({"pages":pages}, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     template = (Path(__file__).resolve().parents[1]/"assets"/"editor.html").read_text(encoding="utf-8")
     template = template.replace("__HYBRID__", (Path(__file__).resolve().parents[1]/"assets"/"hybrid.js").read_text(encoding="utf-8-sig"))
     with out.open("x", encoding="utf-8") as f:
         f.write(template.replace("__FIGURE__", payload))
-    print(out, len(ids), "nodes", len(d.get("edges", [])), "edges")
+    print(out, [(len(d["nodes"]),len(d.get("edges",[]))) for d in pages])
 
 
 if __name__ == "__main__":
@@ -68,4 +89,5 @@ if __name__ == "__main__":
     parser.add_argument("spec", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--extra", nargs=2,action="append",metavar=("JSON","PNG_OR_DASH"))
     pack(**vars(parser.parse_args()))

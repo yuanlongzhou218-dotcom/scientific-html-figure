@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>科研图编辑器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#16344c;font:15px/1.6 system-ui,sans-serif}
+header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{background:#12324a;color:white;padding:16px 3vw}
+strong{font-size:18px;margin-right:auto}button,input,textarea,select{font:inherit;color:#19384b;padding:7px 12px;border:1px solid #c5d4de;border-radius:7px;background:white;min-width:0}
+button{cursor:pointer}button:hover{border-color:#008176;color:#008176}button:disabled{opacity:.45}
+.primary,.primary:hover{background:#087869;color:white}main{max-width:1660px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 265px;gap:20px;padding:22px 3vw}
+aside,canvas{background:white;border-radius:12px}aside{padding:18px;align-self:start}aside>*{display:block;width:100%;margin-bottom:10px}input,textarea{width:100%}input[type=color]{padding:2px;height:36px}canvas{width:100%;display:block;touch-action:none}small{color:#486574}nav{margin-bottom:12px}
+#sheet{overflow:auto;max-height:76vh}#zoom{width:96px}label{font-size:14px}hr{border:0;border-top:1px solid #dae4ec}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><strong id="title"></strong><button id="save" class="primary">保存可编辑 HTML</button><button id="export">导出 PNG</button></header>
+<main><section><nav><button id="compare">查看原图</button><button id="undo">撤销</button><button id="reset">恢复初始</button>缩放<input type="range" min="100" max="300" value="100" id="zoom"><small id="count"></small></nav>
+<div id="sheet"><canvas id="view"></canvas></div>
+<p>拖动节点，观察箭头如何跟随。双击文字可编辑，方向键微调位置。</p><small id="credit"></small></section>
+<aside><b>对象属性</b><select id="choices"></select><label>文字<textarea rows="3" id="label"></textarea></label><label>字号<input type="number" id="size" min="6" max="200"></label><label>填充或线条颜色<input type="color" id="fill"></label><label>文字颜色<input type="color" id="ink"></label><hr><small id="help"></small></aside></main>
+<script id="spec" type="application/json">__FIGURE__</script>
+<script>
+const $=id=>document.getElementById(id),v=$('view'),c=v.getContext('2d'),d=JSON.parse($('spec').textContent),im=new Image(),undo=[],base=structuredClone(d.nodes);
+let nodes=d.nodes,edges=d.edges||[],sel=0,drag=null,preview=false;
+const W=d.width,H=d.height,K=Math.min(2,Math.max(1,Math.floor(4096/Math.max(W,H))));
+v.width=W*K;v.height=H*K;
+$('title').textContent=document.title=d.title||'科研图编辑器';
+$('count').textContent=nodes.length+' 个对象 · '+edges.length+' 条连线';
+$('credit').textContent=d.credit||'在本地浏览器运行。保存 HTML 可保留修改，导出 PNG 适合分享。';
+$('compare').hidden=!d.source;
+function point(id,[a,b]){
+ const n=nodes.find(q=>q.id===id);return [n.x+(a-.5)*n.w,n.y+(b-.5)*n.h]
+}
+function line(e){
+ const [a,b]=point(e.from,e.start||[.5,1]),[x,y]=point(e.to,e.target||[.5,0]);
+ let path=[[a,b],...(e.via||(e.elbow?[[a,(b+y)/2],[x,(b+y)/2]]:[])),[x,y]];
+ c.save();c.strokeStyle=c.fillStyle=e.color||'#49687b';c.lineWidth=e.width||3;c.lineJoin='round';
+ if(e.dash)c.setLineDash([7,6]);c.beginPath();for(let p of path)c.lineTo(...p);c.stroke();
+ let [u,z]=path.slice(0,-1).reverse().find(([u,z])=>u!==x||z!==y)||[x,y-1];
+ c.translate(x,y);c.rotate(Math.atan2(y-z,x-u));c.setLineDash([]);
+ if(e.end==='bar')c.fillRect(-3,-10,3,20);
+ else if(e.end!=='none'){c.beginPath();c.moveTo(0,0);c.lineTo(-13,-6);c.lineTo(-13,6);c.fill()}c.restore()
+}
+function node(n){
+ const {x,y,w,h,shape}=n;c.save();c.translate(x,y);c.fillStyle=n.fill||'#e4edf5';c.strokeStyle=n.stroke||'#688598';c.lineWidth=n.width??1.6;
+ if(shape==='crop'){c.drawImage(im,...n.crop,-w/2,-h/2,w,h)}
+ else if(shape!=='text'){
+  let p=new Path2D();if(shape==='path')p=new Path2D(n.path);
+  else if(shape==='ellipse')p.ellipse(0,0,w/2,h/2,0,0,2*Math.PI);
+  else p.roundRect(-w/2,-h/2,w,h,n.radius??15);
+  if(n.fill!=='none')c.fill(p);if(n.stroke!=='none')c.stroke(p)
+ }
+ if(n.text){let size=n.size||23;c.fillStyle=n.ink||'#173753';c.font=(n.weight||600)+' '+size+'px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
+ let rows=n.text.split('\n');rows.forEach((s,i)=>c.fillText(s,0,(i-(rows.length-1)/2)*size*1.15,Math.max(1,w-8)))}
+ c.restore()
+}
+function draw(clean=false){
+ c.setTransform(K,0,0,K,0,0);c.fillStyle=d.background||'white';c.fillRect(0,0,W,H);
+ if(preview&&!clean){c.drawImage(im,0,0);return}
+ nodes.filter(n=>n.behind).forEach(node);edges.forEach(line);nodes.filter(n=>!n.behind).forEach(node);
+ if(!clean&&nodes[sel]){let n=nodes[sel];c.save();c.setLineDash([6,4]);c.strokeStyle='#008578';c.lineWidth=2;c.strokeRect(n.x-n.w/2-5,n.y-n.h/2-5,n.w+10,n.h+10);c.restore()}
+}
+function choose(i){
+ sel=i;let n=nodes[i];$('choices').replaceChildren(...nodes.map((a,j)=>new Option(a.text||a.name||a.id,j)));$('choices').value=i;
+ $('label').value=n.text||'';$('size').value=n.size||23;$('ink').value=n.ink||'#173753';$('fill').value=(n.fill==='none'?n.stroke:n.fill)||'#e4edf5';
+ $('fill').disabled=['crop','text'].includes(n.shape);
+ $('help').textContent=n.shape==='crop'?'局部位图可移动，内部像素未拆分。':'改动只在当前页面生效。关闭前请保存。';$('undo').disabled=!undo.length;draw()
+}
+function push(){undo.push(structuredClone(nodes));if(undo.length>60)undo.shift();$('undo').disabled=false}
+function edit(){preview=false;$('compare').textContent='查看原图'}
+$('choices').onchange=e=>{edit();choose(+e.target.value)};
+$('undo').onclick=()=>{if(undo.length){edit();nodes=undo.pop();choose(sel)}};
+$('reset').onclick=()=>{edit();push();nodes=structuredClone(base);choose(0)};
+$('compare').onclick=()=>{preview=!preview;$('compare').textContent=preview?'返回编辑':'查看原图';draw()};
+$('zoom').oninput=e=>v.style.width=e.target.value+'%';
+for(let k of ['label','size','fill','ink'])$(k).oninput=e=>{
+ edit();push();let n=nodes[sel],val=e.target.value;
+ if(k==='label'){n.text=val;$('choices').options[sel].text=val||n.id}
+ else if(k==='size')n.size=Math.max(6,Math.min(200,+val));
+ else n[k==='fill'&&n.fill==='none'?'stroke':k]=val;draw()
+};
+function pos(e){let b=v.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height]}
+v.onpointerdown=e=>{
+ if(preview)return;let [x,y]=pos(e);
+ let i=nodes.map((n,i)=>({n,i})).filter(({n})=>Math.abs(n.x-x)<=n.w/2&&Math.abs(n.y-y)<=n.h/2).sort((a,b)=>a.n.w*a.n.h-b.n.w*b.n.h)[0]?.i;
+ if(i===undefined)return;choose(i);drag={x,y,a:nodes[i].x,b:nodes[i].y};v.setPointerCapture(e.pointerId)
+};
+v.onpointermove=e=>{if(!drag)return;let [x,y]=pos(e);if(!drag.moved){if(Math.hypot(x-drag.x,y-drag.y)<2)return;push();drag.moved=true}
+ nodes[sel].x=Math.round(drag.a+x-drag.x);nodes[sel].y=Math.round(drag.b+y-drag.y);draw()};
+v.onpointercancel=v.onpointerup=()=>drag=null;
+v.ondblclick=()=>{if(!preview){$('label').focus();$('label').select()}};
+window.onkeydown=e=>{if(preview||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;let step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(step){e.preventDefault();push();nodes[sel].x+=step[0];nodes[sel].y+=step[1];draw()}};
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+$('save').onclick=()=>{let root=document.documentElement.cloneNode(true);root.querySelector('#spec').textContent=JSON.stringify({...d,nodes}).replaceAll('<','\\u003c');download(new Blob(['<!doctype html>'+root.outerHTML],{type:'text/html;charset=utf-8'}),'figure-edit.html')};
+$('export').onclick=()=>{draw(true);v.toBlob(blob=>download(blob,'figure.png'));draw()};
+$('zoom').value=100;v.style.width='100%';edit();
+if(d.source){im.onload=()=>choose(0);im.src=d.source}else choose(0)
+</script></body></html>

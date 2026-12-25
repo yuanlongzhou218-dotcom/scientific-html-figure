@@ -1,0 +1,4 @@
+interface:
+  display_name: "科研图转可编辑 HTML"
+  short_description: "从科研位图重建可离线编辑的流程图与机制图，支持改字、拖动、换色和导出"
+  default_prompt: "用 $scientific-html-figure 将这张图重建为可离线编辑的 HTML，核对每条箭头并保留原图对照。"

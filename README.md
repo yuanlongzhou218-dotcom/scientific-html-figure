@@ -11,9 +11,10 @@ Windows 按当前用户安装，不修改全局 PATH。macOS 安装到系统，�
 ## 复制给 Codex，安装或更新 ZIP 版
 
 ~~~text
-请帮我安装或更新 Codex 的科研图 Skill。先告诉我，生成可编辑 HTML 需要 Python 3.9+，已有就复用，缺少时只有我在弹窗中同意，才可从 python.org 下载并安装 Python。
-请下载并解压 https://github.com/yuanlongzhou218-dotcom/scientific-html-figure/archive/refs/heads/main.zip 到新临时目录，核对脚本后，Windows 优先用 PowerShell 7 运行 .\install.ps1，macOS 用 /bin/bash install-macos.sh。若 Windows 策略禁止运行脚本且已有 Python 3.9+，可用该解释器运行 scripts/install_zip.py。不要替我点同意，不要绕过系统安全限制。取消或无法弹窗就停止。完成后核实示例通过，告诉我安装位置和如何使用。
+请按照仓库说明自动安装并验证这个 Skill，缺少 Python 时须先征得我的同意：https://github.com/yuanlongzhou218-dotcom/scientific-html-figure
 ~~~
+
+解压后在仓库根目录运行安装脚本。Windows 优先使用 PowerShell 7 运行 `./install.ps1`，macOS 运行 `/bin/bash install-macos.sh`。若 Windows 禁止运行脚本且已有 Python 3.9+，可用该解释器运行 `scripts/install_zip.py`。请勿绕过系统安全限制或代替用户确认。
 
 [下载 ZIP](https://github.com/yuanlongzhou218-dotcom/scientific-html-figure/archive/refs/heads/main.zip) 后也可手动在解压目录运行对应脚本。Windows 选择“是”才会安装缺少的 Python，macOS 选择“同意并继续”。如果没有弹窗且输出安装成功，说明已有可用 Python。首次安装后新开一个 Codex 对话使用。
 

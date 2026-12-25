@@ -15,7 +15,7 @@ def page(spec, image=None):
     d = json.loads(spec.read_text(encoding="utf-8-sig"))
     for key in ("width", "height"):
         check(type(d[key]) is int and 0 < d[key] <= 4096, key)
-    mode = d.setdefault("mode","hybrid")
+    mode = d.setdefault("mode","faithful" if image else "hybrid")
     check(mode in ("hybrid","code","faithful"), "未知重建模式")
     ids = set()
     for n in d["nodes"]:
@@ -63,6 +63,22 @@ def page(spec, image=None):
         check(e["id"] not in ids,"图层 ID 重复")
         ids.add(e["id"])
         check(e.get("end", "arrow") in ("arrow", "bar", "none"), "端点样式无效")
+    # 位图复原必须列出每个对象的保真依据，不能把无参考的近似图当作保真结果。
+    if image and mode != "code":
+        missing = [n["id"] for n in d["nodes"] if n.get("shape","box") in ("box","path","ellipse")
+                   and not (n.get("asset") or n.get("reference"))]
+        d["unverified"] = missing
+        check(not missing or str(d.get("approximationReason") or "").strip(),
+              "缺少独立参考层 " + ", ".join(missing) + "。请补齐，确实无法分离时填写 approximationReason 并披露。")
+        for obj in d["nodes"] + d.get("edges", []):
+            for field in ("glyph", "trace"):
+                if field not in obj: continue
+                part = obj[field]
+                check(all(isinstance(part.get(k),(float,int)) and math.isfinite(part[k]) for k in ("x","y","w","h")), field)
+                check(str(part.get("src","")).startswith("data:image/png;base64,"), field)
+                raw = base64.b64decode(part["src"].split(",",1)[1],validate=True)
+                check(raw.startswith(bytes.fromhex("89504e470d0a1a0a")) and
+                      [int.from_bytes(raw[i:i+4],"big") for i in (16,20)] == [part["w"],part["h"]], field)
     d.pop("source", None)
     if image:
         data = image.read_bytes()

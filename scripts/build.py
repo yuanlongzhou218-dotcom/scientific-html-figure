@@ -15,6 +15,8 @@ def pack(spec, out, image=None):
     d = json.loads(spec.read_text(encoding="utf-8-sig"))
     for key in ("width", "height"):
         check(type(d[key]) is int and 0 < d[key] <= 4096, key)
+    mode = d.setdefault("mode","hybrid")
+    check(mode in ("hybrid","code","faithful"), "未知重建模式")
     ids = set()
     for n in d["nodes"]:
         key = n["id"]
@@ -27,6 +29,22 @@ def pack(spec, out, image=None):
             check(isinstance(n.get("path"), str) and n["path"], key)
         if n.get("shape") == "crop":
             check(image and len(n.get("crop", [])) == 4, "裁片需要 --image 和 crop")
+        if n.get("shape")=="crop" or "reference" in n:
+            ref=n.get("reference",n)
+            check(isinstance(ref,dict) and image, "参考蒙版需要原图")
+            if "reference" in n:
+                check(n.get("shape","box") in ("box","ellipse","path"),key)
+                ref.setdefault("baseline",[n.get("fill"),n.get("stroke")])
+            else:
+                check(mode!="code","纯代码模式不能使用裁片")
+            rect=ref.get("rect",n.get("crop"))
+            check(isinstance(rect,list) and len(rect)==4 and all(type(v) is int for v in rect),key)
+            x,y,w,h=rect
+            check(0<=x<x+w<=d["width"] and 0<=y<y+h<=d["height"],"参考范围越界 "+key)
+            if "bg" in ref:
+                import re
+                check(re.fullmatch(r"#[0-9a-fA-F]{6}",ref["bg"]),key)
+            check(0<=ref.get("tolerance",9)<255,key)
     check(ids, "缺少对象")
     for e in d.get("edges", []):
         check(e["from"] in ids and e["to"] in ids, "连接线指向未知对象")
@@ -39,6 +57,7 @@ def pack(spec, out, image=None):
         d["source"] = "data:image/png;base64," + base64.b64encode(data).decode()
     payload = json.dumps(d, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     template = (Path(__file__).resolve().parents[1]/"assets"/"editor.html").read_text(encoding="utf-8")
+    template = template.replace("__HYBRID__", (Path(__file__).resolve().parents[1]/"assets"/"hybrid.js").read_text(encoding="utf-8-sig"))
     with out.open("x", encoding="utf-8") as f:
         f.write(template.replace("__FIGURE__", payload))
     print(out, len(ids), "nodes", len(d.get("edges", [])), "edges")

@@ -24,6 +24,8 @@ description: 将科研流程图、机制图或信号通路位图重建成可离�
 
 ## 输出与验证
 
+优先使用安装自检输出的 Python 3.9+ 解释器。命令不可用时，Windows 检查当前用户 LocalAppData 下的 Programs/Python/Python3*/python.exe，macOS 检查 python3 和 /Library/Frameworks/Python.framework/Versions/Current/bin/python3。缺少 Python 时先说明用途和来源，须由用户在安装脚本弹窗中确认，不得代替用户同意。
+
 用 Python 3.9+ 执行以下命令，将 SKILL_DIR 替换为本技能的实际目录。
 
     python "SKILL_DIR/scripts/build.py" figure.json figure.html --image source.png

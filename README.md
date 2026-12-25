@@ -2,9 +2,26 @@
 
 让 Codex 根据科研位图或流程描述重画节点、文字和箭头。生成的 HTML 可离线打开，支持改字、换色、拖动、撤销、保存副本及导出 PNG。
 
-## 发给 Codex 安装
+## 安装前请看
 
-复制下方内容发给 Codex。需要本机有 Node.js、npx 和 Git。生成 HTML 需要 Python 3.9 或更高版本。
+> 生成可编辑 HTML 需要 **Python 3.9 或更高版本**。ZIP 不含 Python。安装脚本先检查现有版本，满足要求就直接复用。未检测到合适版本时会弹窗，只有你明确同意后才会从 [Python 官网](https://www.python.org/downloads/release/python-31411/) 下载 Python 3.14.11。脚本校验 SHA-256 和发布者签名后才安装。取消、关闭或无法显示确认窗口时停止，不下载 Python。
+
+Windows 按当前用户安装，不修改全局 PATH。macOS 安装到系统，可能需要在官方安装窗口确认并授权。不要在聊天中发送密码。ZIP 安装不需要 Git、Node.js、Homebrew 或 Canva 插件。
+
+## 复制给 Codex，安装或更新 ZIP 版
+
+~~~text
+请帮我安装或更新 Codex 的科研图 Skill。先告诉我，生成可编辑 HTML 需要 Python 3.9+，已有就复用，缺少时只有我在弹窗中同意，才可从 python.org 下载并安装 Python。
+请下载并解压 https://github.com/yuanlongzhou218-dotcom/scientific-html-figure/archive/refs/heads/main.zip 到新临时目录，核对脚本后，Windows 优先用 PowerShell 7 运行 .\install.ps1，macOS 用 /bin/bash install-macos.sh。若 Windows 策略禁止运行脚本且已有 Python 3.9+，可用该解释器运行 scripts/install_zip.py。不要替我点同意，不要绕过系统安全限制。取消或无法弹窗就停止。完成后核实示例通过，告诉我安装位置和如何使用。
+~~~
+
+[下载 ZIP](https://github.com/yuanlongzhou218-dotcom/scientific-html-figure/archive/refs/heads/main.zip) 后也可手动在解压目录运行对应脚本。Windows 选择“是”才会安装缺少的 Python，macOS 选择“同意并继续”。如果没有弹窗且输出安装成功，说明已有可用 Python。首次安装后新开一个 Codex 对话使用。
+
+脚本先用内置示例验证打包，再安装至用户目录下的 `.agents/skills/scientific-html-figure`。相同版本不重复写入。替换旧目录前会将其移到 `.agents/skill-backups`，自定义改动需自行合并。遇到同名链接或未知目录则停止。ZIP 用户以后更新时重新发送上面的提示词。
+
+## 已有 npx 环境的用户
+
+以下方式需要 Node.js、npx、Git 和已有的 Python 3.9+。它不会自动安装 Python。建议沿用原安装方式，避免混用更新记录。
 
 ~~~text
 请先检查下面的仓库是否包含 scientific-html-figure，然后仅为 Codex 全局安装这个 Skill。如果同名目录有本地修改，请先提示我备份。安装后确认能找到 SKILL.md。
@@ -22,11 +39,6 @@ npx skills add yuanlongzhou218-dotcom/scientific-html-figure --global --agent co
 ~~~sh
 npx skills update scientific-html-figure --global --yes
 ~~~
-
-## 手动安装
-
-
-[下载仓库 ZIP](https://github.com/yuanlongzhou218-dotcom/scientific-html-figure/archive/refs/heads/main.zip)，解压后将含 SKILL.md 的文件夹改名为 scientific-html-figure，放到用户目录下的 .agents/skills/ 中。保留 agents、assets 和 scripts 子目录。在 Codex 新会话中调用。打包需要 Python 3.9 或更新版本，只使用标准库。
 
 ## 试用提示词
 

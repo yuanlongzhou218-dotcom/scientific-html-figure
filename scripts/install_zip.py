@@ -11,7 +11,8 @@ import uuid
 
 NAME = "scientific-html-figure"
 FILES = ("SKILL.md", "README.md", "agents/openai.yaml", "assets/editor.html",
-         "assets/hybrid.js", "assets/example.json", "scripts/build.py")
+         "assets/hybrid.js", "assets/example.json", "scripts/build.py",
+         "assets/precision.js", "scripts/precision.py", "references/precision.md")
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -42,9 +43,9 @@ def install():
             shutil.copyfile(ROOT/f, stage/f)
         example = Path(tmp)/"example.html"
         subprocess.run([sys.executable, "-I", "-X", "utf8", str(stage/"scripts/build.py"),
-                        str(stage/"assets/example.json"), str(example)], check=True)
+                        str(stage/"assets/example.json"), str(example), "--mode", "code"], check=True)
         html = example.read_text(encoding="utf-8")
-        if "__FIGURE__" in html or "__HYBRID__" in html or 'id="svgOut"' not in html:
+        if any(k in html for k in ("__FIGURE__", "__HYBRID__", "__PRECISION__")) or 'id="svgOut"' not in html:
             raise SystemExit("Editor self-test failed")
         payload = html.split('<script id="spec" type="application/json">', 1)[1].split("</script>", 1)[0]
         if not json.loads(payload)["pages"][0]["nodes"]:

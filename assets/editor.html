@@ -20,12 +20,13 @@
 <footer><button id="minus">−</button><input type="range" id="zoom" min="5" max="700"><button id="plus">＋</button><b id="zoomValue"></b><button id="fit">看全图</button><button id="focus">放大受体</button><button id="detail">下方细节 3×</button><span id="msg"></span><a id="sourceLink" class="push" target="_blank" rel="noopener noreferrer">来源 ↗</a></footer>
 <script id="spec" type="application/json">__FIGURE__</script><script>
 __HYBRID__
+__PRECISION__
 const $=id=>document.getElementById(id),spec=JSON.parse($('spec').textContent),pages=spec.pages,images=[],textures=new Map,historyStack=[],redoStack=[],review=new Map,measure=Hybrid.surface(4,4).getContext('2d')
 const escapeXML=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]))
 const clone=structuredClone, ns='http://www.w3.org/2000/svg', cap=(v,m,M)=>Math.max(m,Math.min(v,M)), hex=(s,def)=>/^#[0-9a-f]{6}$/i.test(s)?s:def
 let index=0,d,items=[],sel,mode='edit',drag,zoom=1,template,serial=0
 const item=id=>items.find(a=>a.id===id),target=()=>item(sel),nameOf=n=>n.text||n.name||n.id,edge=n=>n.edge===true
-function kind(n){return edge(n)?'连线':n.shape==='text'?'文字':(n.asset&&!n.vector)||n.shape==='crop'?'位图':n.shape==='ellipse'?'椭圆':n.shape==='path'?'路径':'节点'}
+function kind(n){if(n.shape==='detail')return '精绘组';return edge(n)?'连线':n.shape==='text'?'文字':(n.asset&&!n.vector)||n.shape==='crop'?'位图':n.shape==='ellipse'?'椭圆':n.shape==='path'?'路径':'节点'}
 const msg=t=>$('status').textContent=t
 function image(src){let im=new Image();im.src=src;return im.decode().then(()=>im)}
 function geom(n){
@@ -87,6 +88,7 @@ function connection(e,live){
   g.beginPath();g.moveTo(...points[0])
   if(e.route==='curve')g[points.length===4?'bezierCurveTo':'quadraticCurveTo'](...points.slice(1).flat())
   else if(e.route==='elbow'){g.arcTo(...points[1],...p,Math.min(19,Math.abs(p[0]-points[0][0]),Math.abs(p[1]-points[0][1])));g.lineTo(...p)}
+  else if(e.corner&&points.length===3){g.arcTo(...points[1],...p,e.corner);g.lineTo(...p)}
   else points.slice(1).forEach(a=>g.lineTo(...a))
   if(e.end==='bar'){
    let q=points.at(-2),angle=Math.atan2(p[1]-q[1],p[0]-q[0]),dx=Math.sin(angle)*(e.bar||10),dy=Math.cos(angle)*(e.bar||10)
@@ -94,12 +96,13 @@ function connection(e,live){
   }
   g.stroke()
  }
- return '<path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linejoin="round" '+(e.dash?'stroke-dasharray="7 11"':'')+'/>'+(tip?'<path d="'+tip+'" fill="'+col+'"/>':'')+(live?'<path d="'+path+'" fill="none" stroke="transparent" stroke-width="'+Math.max(w,9/zoom)+'"/>':'')
+ return '<path d="'+path+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linejoin="round" '+(e.dash?'stroke-dasharray="'+(e.fineDash?'8 5':'7 11')+'"':'')+'/>'+(tip?'<path d="'+tip+'" fill="'+col+'"/>':'')+(live?'<path d="'+path+'" fill="none" stroke="transparent" stroke-width="'+Math.max(w,9/zoom)+'"/>':'')
 }
 function node(n){
  let w=n.w,h=n.h,s='',color=n.fill==='none'?'none':hex(n.fill,'#e4edf5'),stroke=n.stroke==='none'?'none':hex(n.stroke,'#688598')
  let style=' fill="'+color+'" stroke="'+stroke+'" stroke-width="'+(n.width??1.6)+'"'
- if(n.asset&&!n.vector){
+ if(n.shape==='detail')s=precisionShape(n,items.indexOf(n))
+ else if(n.asset&&!n.vector){
   const im=textures.get(n.asset),k=n.shape==='crop'?Math.min(w/im.width,h/im.height):1,W=k*im.width,H=k*im.height
   let src=n.asset
   if(n.tint){
@@ -117,6 +120,12 @@ function node(n){
  else if(n.shape!=='text')s='<rect x="'+(-w/2)+'" y="'+(-h/2)+'" width="'+w+'" height="'+h+'" rx="'+Math.min(n.radius??15,w/2,h/2)+'"'+style+'/>'
  if(n.glyph&&!n.deep&&!n.reflow&&n.text===n.initialText&&n.ink===n.initialInk){
    s+=stamp(n.glyph,n.tx||0,n.ty||0)
+ }else if(n.text&&n.metrics&&!n.reflow&&n.text===n.initialText){
+  const ink=hex(n.ink,'#101344')
+  n.text.split('\n').forEach((line,i)=>{
+    const [x,y,w,size,sw]=n.metrics[i].map(Number)
+    s+='<text x="'+(x+(+n.tx||0))+'" y="'+(y+(+n.ty||0))+'" text-anchor="middle" font-family="'+escapeXML(n.font||'Calibri')+',Arial,sans-serif" font-size="'+size+'" font-weight="'+(+n.weight||700)+'" fill="'+ink+'" stroke="'+ink+'" stroke-width="'+sw+'" textLength="'+w+'" lengthAdjust="spacingAndGlyphs">'+escapeXML(line)+'</text>'
+  })
  }else if(n.text){
   let size=n.size||23,font=n.font||'Arial',lines=n.text.split('\n')
   lines.forEach((line,i)=>{
@@ -171,7 +180,7 @@ function choose(id,scroll=false){
  msg('');list()
  if(scroll){let b=$('layers').querySelector('.on');if(b)$('layers').scrollTop=b.offsetTop-$('layers').firstChild.offsetTop-70}
  if(n){
- $('name').textContent=nameOf(n);$('type').textContent=(e?'拖动圆点调整端点':n.glyph&&!n.deep?'保真字形 · 修改后实时排版':n.asset&&!n.vector?'透明位图 · 内部像素未拆分':'可编辑图形')+(n.audit?' · 候选重合度 '+(n.audit.iou*100).toFixed(1)+'%':'')
+ $('name').textContent=nameOf(n);$('type').textContent=(e?'拖动圆点调整端点':n.shape==='detail'?'纯矢量组 · 改填充可保留明暗':n.glyph&&!n.deep?'保真字形 · 修改后实时排版':n.asset&&!n.vector?'透明位图 · 内部像素未拆分':'可编辑图形')+(n.audit?' · 候选重合度 '+(n.audit.iou*100).toFixed(1)+'%':'')
  $('vector').hidden=!n.asset||!['box','ellipse','path'].includes(n.shape)
  $('vector').textContent=n.vector?'切回原图轮廓':'转为矢量形状'
  $('vector').disabled=!!n.locked
@@ -214,8 +223,14 @@ function switchPage(i){
  $('open').hidden=!/^https:\/\/(www\.)?canva\.com\//.test(d.canva?.url||'');if(!$('open').hidden)$('open').href=d.canva.url
  $('photo').src=d.source||'';$('sourceLink').hidden=!/^https?:\/\//.test(d.credit||'');if(!$('sourceLink').hidden)$('sourceLink').href=d.credit
  $('msg').textContent=d.width+' × '+d.height+'　'+(d.credit&&$('sourceLink').hidden?d.credit:'双击文字可改名')
+ $('help').textContent=d.mode==='code'?'纯代码精绘 · 文字和连线可编辑。插画按矢量组移动、缩放、换色。无嵌入位图，不主动添加水印。':'保真或混合重建 · 可能保留原图水印。复杂插图按透明位图嵌入。'
+ $('focus').textContent=d.mode==='code'?'上方细节':'放大受体'
  $('detail').hidden=$('focus').hidden=!d.focus
  if(d.demo)$('moveDemo').textContent='移动 '+d.nodes.find(a=>a.id===d.demo[2]).text+' 并换色'
+ if(d.mode==='code'){
+  $('msg').textContent='纯代码 · 无嵌入位图 · 双击改字，拖动移位'
+  $('load').title='仅载入本编辑室同尺寸的纯矢量快照'
+ }else{$('load').title='同尺寸快照恢复编辑层，其他 SVG 作为图片载入';$('msg').textContent+=' · 可能保留原图水印'}
  $('split').value=50;setMode('edit');fit()
 }
 function snapshot(){return {items:items.map(n=>({...n})),sel}}
@@ -227,7 +242,7 @@ $('reset').onclick=()=>{push();d.current=items=clone(d.initial);sel=null;setMode
 for(let k of ['edit','orig','pair','canva'])$(k).onclick=()=>setMode(k)
 $('split').oninput=cut;$('fit').onclick=fit;$('zoom').oninput=e=>resize(e.target.value/100)
 $('minus').onclick=()=>resize(zoom/1.3);$('plus').onclick=()=>resize(zoom*1.3)
-;['focus','detail'].forEach((k,i)=>$(k).onclick=()=>{let [x,y]=d.focus[i];setMode('pair');$('split').value=x/d.width*100;cut();resize(i?3:1.85,x,y)})
+;['focus','detail'].forEach((k,i)=>$(k).onclick=()=>{let [x,y]=d.focus[i];setMode(d.source?'pair':'edit');$('split').value=x/d.width*100;cut();resize(i?3:1.85,x,y)})
 $('search').oninput=list
 $('vector').onclick=()=>{let n=target();push();n.vector=!n.vector;choose(n.id)}
 $('quality').onclick=()=>{
@@ -276,7 +291,7 @@ for(let k of ['text','font','size','fill','ink','stroke','width','opacity','scal
  if(k==='fill'&&edge(n))n.color=v
  else if(k==='fill'&&n.fill==='none')n.stroke=v
  else n[k]=v
- if(k==='fill'&&n.asset)n.tint=true
+ if(k==='fill'&&(n.asset||n.shape==='detail'))n.tint=true
  if(['size','font'].includes(k))n.reflow=true
  if(k==='stroke'||k==='width'&&!edge(n)){if(k==='stroke'&&!(n.width>0)){n.width=1;$('width').value=1}if(!n.stroke||n.stroke==='none')n.stroke=$('stroke').value;n.outline=true}
  $('name').textContent=nameOf(n);render();list()
@@ -354,9 +369,11 @@ $('file').onchange=async e=>{
   const raw=await f.text(),xml=new DOMParser().parseFromString(raw,'image/svg+xml'),root=xml.documentElement
   if(root.localName!=='svg'||xml.querySelector('parsererror'))throw Error()
   const meta=xml.getElementById('scientific-layers')
+  if(d.mode==='code'&&(!meta||root.querySelector('image,foreignObject'))){msg('纯代码模式只接受本编辑室的无位图 SVG 快照');return}
   if(meta){
    const a=JSON.parse(meta.textContent),groups=Array.from(root.children).filter(q=>q.hasAttribute('data-id'))
    if(!Array.isArray(a)||a.length!==groups.length||+root.getAttribute('width')!==d.width||+root.getAttribute('height')!==d.height){msg('请切换到同尺寸的原图页再载入');return}
+   if(d.mode==='code')checkCodeSnapshot(a)
    const safe=v=>typeof v==='number'&&Number.isFinite(v)
    for(let [i,n] of a.entries()){
     if(n.id!==groups[i].getAttribute('data-id')||n.asset||typeof n.id!=='string')throw Error()
@@ -390,6 +407,7 @@ async function init(){
    page.nodes.forEach(n=>{if(n.glyph){n.initialText??=n.text;n.initialInk??=n.ink}prepare(n,i)})
    page.initial=[...page.nodes.filter(n=>n.behind),...(page.edges||[]).map(e=>({...e,edge:true})),...page.nodes.filter(n=>!n.behind)]
   }
+  if(page.mode==='code'&&!page.current)page.initial.sort((a,b)=>(a.z||0)-(b.z||0))
   page.current??=clone(page.initial)
   for(let n of [...page.initial,...page.current])if(n.asset&&!textures.has(n.asset))textures.set(n.asset,await image(n.asset))
  }

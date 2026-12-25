@@ -41,6 +41,13 @@ npx skills add yuanlongzhou218-dotcom/scientific-html-figure --global --agent co
 npx skills update scientific-html-figure --global --yes
 ~~~
 
+## 使用前选择模式
+
+- **无水印纯代码模式**　用代码绘制路径、渐变和文字，支持高精度矢量组。不嵌入原图、不主动添加水印，外观可能略有差异。
+- **有水印保真模式**　尽量保留原图，可能继承已有的隐形水印。不会额外添加水印。
+
+模式名称不构成检测或投稿保证。对话先弹窗，未传 --mode 直接运行打包脚本时使用本地弹窗。精绘说明见 references/precision.md。
+
 ## 试用提示词
 
 附上一张有权使用的流程图，发送下面这段话。
@@ -51,6 +58,6 @@ npx skills update scientific-html-figure --global --yes
 
 在技能目录运行以下命令，再用浏览器打开生成的 example.html。
 
-    python scripts/build.py assets/example.json example.html
+    python scripts/build.py assets/example.json example.html --mode code
 
 脚本将对象清单打包为网页。读图和标注由助手完成，复杂插画可能需要人工校正或保留局部位图。浏览器编辑无需 Canva。选择嵌入原图时，HTML 包含完整原图，请检查后再分享。

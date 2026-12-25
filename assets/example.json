@@ -1,0 +1,19 @@
+{
+ "width":1120,"height":690,"title":"研究流程 · 原创示例",
+ "nodes":[
+ {"id":"header","shape":"text","x":560,"y":58,"w":900,"h":54,"size":32,"text":"研究流程与结果复核","ink":"#173753"},
+ {"id":"question","x":560,"y":148,"w":282,"h":64,"text":"确定研究问题","fill":"#174c66","ink":"#ffffff"},
+ {"id":"a","x":298,"y":280,"w":272,"h":70,"text":"整理观察记录","fill":"#cef0e9"},
+ {"id":"b","x":822,"y":280,"w":272,"h":70,"text":"查阅相关文献","fill":"#e2e4fa"},
+ {"id":"c","x":298,"y":416,"w":272,"h":70,"text":"检查缺失与异常","fill":"#cef0e9"},
+ {"id":"d","x":822,"y":416,"w":272,"h":70,"text":"提取可比指标","fill":"#e2e4fa"},
+ {"id":"review","x":560,"y":556,"w":300,"h":76,"text":"交叉核对结论","fill":"#ffdfac","stroke":"#b7823d"},
+ {"id":"footer","shape":"text","x":560,"y":648,"w":740,"h":36,"text":"记录分析依据与尚未解决的问题","size":18,"ink":"#4a677a"}
+ ],
+ "edges":[
+ {"from":"question","to":"a","elbow":true},{"from":"question","to":"b","elbow":true},
+ {"from":"a","to":"c"},{"from":"b","to":"d"},
+ {"from":"c","to":"review","elbow":true,"target":[0.25,0]},
+ {"from":"d","to":"review","elbow":true,"target":[0.75,0]}
+ ]
+}

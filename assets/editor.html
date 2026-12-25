@@ -16,9 +16,10 @@ aside,canvas{background:white;border-radius:12px}aside{padding:18px;align-self:s
 <main><section><nav><button id="compare">查看原图</button><button id="undo">撤销</button><button id="reset">恢复初始</button>缩放<input type="range" min="100" max="300" value="100" id="zoom"><small id="count"></small></nav>
 <div id="sheet"><canvas id="view"></canvas></div>
 <p>拖动节点，观察箭头如何跟随。双击文字可编辑，方向键微调位置。</p><small id="credit"></small></section>
-<aside><b>对象属性</b><select id="choices"></select><label>文字<textarea rows="3" id="label"></textarea></label><label>字号<input type="number" id="size" min="6" max="200"></label><label>填充或线条颜色<input type="color" id="fill"></label><label>文字颜色<input type="color" id="ink"></label><hr><small id="help"></small></aside></main>
+<aside><small id="report"></small><b>对象属性</b><select id="choices"></select><label>文字<textarea rows="3" id="label"></textarea></label><label>字号<input type="number" id="size" min="6" max="200"></label><label>填充或线条颜色<input type="color" id="fill"></label><label>文字颜色<input type="color" id="ink"></label><hr><small id="help"></small></aside></main>
 <script id="spec" type="application/json">__FIGURE__</script>
 <script>
+__HYBRID__
 const $=id=>document.getElementById(id),v=$('view'),c=v.getContext('2d'),d=JSON.parse($('spec').textContent),im=new Image(),undo=[],base=structuredClone(d.nodes);
 let nodes=d.nodes,edges=d.edges||[],sel=0,drag=null,preview=false;
 const W=d.width,H=d.height,K=Math.min(2,Math.max(1,Math.floor(4096/Math.max(W,H))));
@@ -34,21 +35,52 @@ function line(e){
  const [a,b]=point(e.from,e.start||[.5,1]),[x,y]=point(e.to,e.target||[.5,0]);
  let path=[[a,b],...(e.via||(e.elbow?[[a,(b+y)/2],[x,(b+y)/2]]:[])),[x,y]];
  c.save();c.strokeStyle=c.fillStyle=e.color||'#49687b';c.lineWidth=e.width||3;c.lineJoin='round';
- if(e.dash)c.setLineDash([7,6]);c.beginPath();for(let p of path)c.lineTo(...p);c.stroke();
- let [u,z]=path.slice(0,-1).reverse().find(([u,z])=>u!==x||z!==y)||[x,y-1];
- c.translate(x,y);c.rotate(Math.atan2(y-z,x-u));c.setLineDash([]);
- if(e.end==='bar')c.fillRect(-3,-10,3,20);
- else if(e.end!=='none'){c.beginPath();c.moveTo(0,0);c.lineTo(-13,-6);c.lineTo(-13,6);c.fill()}c.restore()
+ if(e.dash)c.setLineDash([7,6])
+ if((e.end||'arrow')==='arrow')drawScientificArrow(c,path,13,6)
+ else{
+  c.beginPath();for(let p of path)c.lineTo(...p);c.stroke()
+  if(e.end==='bar'){
+   let [u,z]=path.slice(0,-1).reverse().find(([u,z])=>u!==x||z!==y)||[x,y-1]
+   c.translate(x,y);c.rotate(Math.atan2(y-z,x-u));c.fillRect(-3,-10,3,20)
+  }
+ }
+ c.restore()
 }
-function node(n){
- const {x,y,w,h,shape}=n;c.save();c.translate(x,y);c.fillStyle=n.fill||'#e4edf5';c.strokeStyle=n.stroke||'#688598';c.lineWidth=n.width??1.6;
- if(shape==='crop'){c.drawImage(im,...n.crop,-w/2,-h/2,w,h)}
+function geometry(c,n){
+ const {x,y,w,h,shape}=n;c.fillStyle=n.fill||'#e4edf5';c.strokeStyle=n.stroke||'#688598';c.lineWidth=n.width??1.6;
+ if(shape==='crop'){
+   let z=cutCache.get(n.id)
+   if(!z){z=Hybrid.cut(im,n.crop,n.bg,n.tolerance,n.mask);cutCache.set(n.id,z)}
+   const k=Math.min(w/z.width,h/z.height);c.drawImage(z,-z.width*k/2,-z.height*k/2,z.width*k,z.height*k)
+ }
  else if(shape!=='text'){
   let p=new Path2D();if(shape==='path')p=new Path2D(n.path);
   else if(shape==='ellipse')p.ellipse(0,0,w/2,h/2,0,0,2*Math.PI);
   else p.roundRect(-w/2,-h/2,w,h,n.radius??15);
   if(n.fill!=='none')c.fill(p);if(n.stroke!=='none')c.stroke(p)
  }
+
+}
+const cutCache=new Map(),review=new Map()
+function node(n){
+ const {x,y,w,h}=n;c.save();c.translate(x,y)
+ const r=n.reference
+ if(r&&d.mode!=='code'){
+  let result=review.get(n.id)
+  if(!result){
+   const ref=Hybrid.cut(im,r.rect,r.bg,r.tolerance,r.mask)
+   const z=Hybrid.surface(ref.width,ref.height),ctx=z.getContext('2d')
+   ctx.translate(z.width/2,z.height/2);geometry(ctx,{...n,fill:r.baseline[0]??undefined,stroke:r.baseline[1]??undefined})
+   result=Hybrid.pick(z,ref,d.mode);review.set(n.id,result)
+  }
+  let z=result.canvas
+  if(result.fallback){
+   if(n.fill!==r.baseline[0]&&n.fill&&n.fill!=='none'){
+    let tmp=Hybrid.surface(z.width,z.height),u=tmp.getContext('2d');u.drawImage(z,0,0);u.globalCompositeOperation='source-atop';u.fillStyle=n.fill;u.globalAlpha=.78;u.fillRect(0,0,z.width,z.height);z=tmp
+   }
+   c.drawImage(z,-z.width/2,-z.height/2)
+  }else geometry(c,n)
+ }else geometry(c,n)
  if(n.text){let size=n.size||23;c.fillStyle=n.ink||'#173753';c.font=(n.weight||600)+' '+size+'px Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
  let rows=n.text.split('\n');rows.forEach((s,i)=>c.fillText(s,0,(i-(rows.length-1)/2)*size*1.15,Math.max(1,w-8)))}
  c.restore()
@@ -57,6 +89,7 @@ function draw(clean=false){
  c.setTransform(K,0,0,K,0,0);c.fillStyle=d.background||'white';c.fillRect(0,0,W,H);
  if(preview&&!clean){c.drawImage(im,0,0);return}
  nodes.filter(n=>n.behind).forEach(node);edges.forEach(line);nodes.filter(n=>!n.behind).forEach(node);
+ if(review.size){let r=review.get(nodes[sel]?.id);$('report').textContent='轮廓检查 '+review.size+' 项 · 透明回退 '+[...review.values()].filter(q=>q.fallback).length+(r?' · 当前候选 '+(r.iou*100).toFixed(1)+'% '+(r.fallback?'采用参考层':'保留几何'):'')}
  if(!clean&&nodes[sel]){let n=nodes[sel];c.save();c.setLineDash([6,4]);c.strokeStyle='#008578';c.lineWidth=2;c.strokeRect(n.x-n.w/2-5,n.y-n.h/2-5,n.w+10,n.h+10);c.restore()}
 }
 function choose(i){
